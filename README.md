@@ -77,6 +77,7 @@ The mandatory bridge uses Windows SetTimer and nonblocking sockets. MD API calls
 | Environment | Status |
 | --- | --- |
 | Windows, MD 2026.0.315, embedded Python 3.11.8 | Verified |
+| Windows, MD 2026.1.263 | Partial: `ExportPatternJSON` fails once the scene has patterns, so geometry-mapped pattern and sewing tools refuse with that reason; `list_patterns` falls back to names, fabrics and `GetPatternLineInfo` edges marked unverified. OBJ avatar import and raw Python verified |
 | Other Windows MD versions | Unverified; inspect runtime APIs |
 | CLO | Not tested |
 | macOS/Linux MD bridge | Unsupported by the Windows timer implementation |

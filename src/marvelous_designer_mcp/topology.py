@@ -142,7 +142,7 @@ def read_topology(pattern):
         path = f.name
     try:
         if not p.ExportPatternJSON(path):
-            raise RuntimeError('Pattern export failed')
+            raise RuntimeError('Pattern export failed: ExportPatternJSON returned false (seen on MD 2026.1.263 when the scene has patterns); topology refs cannot be read on this runtime')
         with open(path, encoding='utf-8-sig') as f:
             raw = json.load(f)
     finally:

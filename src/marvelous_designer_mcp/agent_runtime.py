@@ -15,7 +15,7 @@ def checkpoint_scene():
     fd,path=tempfile.mkstemp(suffix='.json')
     os.close(fd)
     try:
-        if not p.ExportPatternJSON(path): raise RuntimeError('Checkpoint geometry query failed')
+        if not p.ExportPatternJSON(path): raise RuntimeError('Checkpoint geometry query failed: ExportPatternJSON returned false (seen on MD 2026.1.263 when the scene has patterns); the checkpoint could not be verified')
         with open(path,encoding='utf-8-sig') as stream: raw=json.load(stream)
     finally:
         os.unlink(path)

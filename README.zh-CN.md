@@ -96,6 +96,7 @@ Claude Code 项目的 `.mcp.json`，也可参考 [配置示例](examples/claude-
 | 环境 | 状态 |
 | --- | --- |
 | Windows、MD 2026.0.315、内嵌 Python 3.11.8 | 已验证 |
+| Windows、MD 2026.1.263 | 部分支持：场景中有版片时 `ExportPatternJSON` 失败，依赖几何映射的版片与缝纫工具会说明原因并拒绝执行；`list_patterns` 退回到名称、面料和 `GetPatternLineInfo` 边线信息（标记为未验证）。OBJ 虚拟模特导入与原始 Python 已验证 |
 | 其他 Windows MD 版本 | 未验证，使用前应查询运行时 API |
 | CLO | 未测试 |
 | macOS / Linux 中的 MD bridge | 当前 Windows timer 实现不支持 |
