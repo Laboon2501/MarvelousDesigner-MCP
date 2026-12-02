@@ -48,17 +48,57 @@ def inspect_api(module, function=None):
     return out
 
 
-def snapshot():
+# Windows MD versions on which importing an OBJ as an avatar (ImportOBJW, ImportObjectType=0) was checked live.
+OBJ_AVATAR_VERIFIED_VERSIONS={(2026,0,315),(2026,1,263)}
+EXPORT_JSON_FAILED=('ExportPatternJSON returned false (seen on MD 2026.1.263 when the scene has patterns); '
+    'line geometry is not mapped, so geometry edits and sewing by index are refused')
+
+
+def export_pattern_json():
+    """Scene JSON from ExportPatternJSON, or None when the runtime reports failure."""
     import pattern_api as p
     fd,path=tempfile.mkstemp(suffix='.json',prefix='md-mcp-snapshot-')
     os.close(fd)
     try:
         if not p.ExportPatternJSON(path):
-            raise RuntimeError('ExportPatternJSON returned false')
+            return None
         with open(path,encoding='utf-8-sig') as f:
-            data=json.load(f)
+            return json.load(f)
     finally:
         os.unlink(path)
+
+
+def native_line_info(p, i):
+    """Read-only per-line summary from GetPatternLineInfo where the runtime has it (MD 2026.1); not cross-checked with ExportPatternJSON."""
+    fn=getattr(p,'GetPatternLineInfo',None)
+    if not callable(fn):
+        return None
+    try:
+        data=json.loads(fn(i))
+    except Exception:
+        return None
+    return [{'line_index':l.get('lineIndex'),'start':l.get('start'),'end':l.get('end'),'length_mm':l.get('length'),
+        'location':l.get('location')} for l in data.get('lines',[])]
+
+
+def degraded_snapshot(p):
+    patterns=[]
+    for i in range(p.GetPatternCount()):
+        patterns.append({'index':i,'name':p.GetPatternPieceName(i),'fabric_index':p.GetPatternPieceFabricIndex(i),
+            'world_position_xy':p.GetPatternPiecePos(i),'sewing_groups':p.GetSeamlinePairGroupListInPattern(i),
+            'information':json.loads(p.GetPatternInformation(i)),'geometry_mapping_verified':False,
+            'native_lines':native_line_info(p,i),'warning':EXPORT_JSON_FAILED})
+    sewings=[{'group_index':i,'name':p.GetSeamlinePairGroupName(i),'pairs':[],'properties':{},'warning':EXPORT_JSON_FAILED}
+        for i in range(p.GetSeamlinePairGroupCount())]
+    return {'patterns':patterns,'sewings':sewings,'unit':None,'generator':None,'fabrics':[],
+        'degraded':True,'warning':EXPORT_JSON_FAILED}
+
+
+def snapshot():
+    import pattern_api as p
+    data=export_pattern_json()
+    if data is None:
+        return degraded_snapshot(p)
     patterns=[]
     raw=data.get('PatternList',[])
     # Names, not assumed JSON list order, establish the runtime index mapping.
@@ -119,7 +159,7 @@ def pattern_info(pattern_index):
 def points(pattern_index):
     info=pattern_info(pattern_index)
     if not info['geometry_mapping_verified']:
-        raise ValueError('Cannot map ambiguous pattern geometry')
+        raise ValueError('Cannot map ambiguous pattern geometry: '+info.get('warning',''))
     seen=set()
     result=[]
     for line in info['lines']:
@@ -146,7 +186,12 @@ def create_pattern(vertices, name=None):
         raise RuntimeError('Pattern creation verification failed')
     if name is not None:
         p.SetPatternPieceName(created,name)
-    return {'verified':True,'pattern':pattern_info(created)}
+    # The piece now exists. A failing read-back must not turn this into FAILED, which invites a duplicating retry.
+    try:
+        return {'verified':True,'pattern':pattern_info(created)}
+    except Exception as exc:
+        return {'verified':True,'pattern':{'index':created,'name':p.GetPatternPieceName(created)},
+            'warning':'Created (pattern count verified); read-back failed: %s: %s'%(type(exc).__name__,exc)}
 
 
 def move_point(pattern_index, point_index, x, y):
@@ -183,7 +228,7 @@ def create_sewing(pattern_a, line_a, pattern_b, line_b, direction_a, direction_b
     for pi,li in [(pattern_a,line_a),(pattern_b,line_b)]:
         info=pattern_info(pi)
         if not info['geometry_mapping_verified']:
-            raise ValueError('Ambiguous pattern geometry')
+            raise ValueError('Ambiguous pattern geometry: '+info.get('warning',''))
         index(li,len(info['lines']),'line_index')
         if any(v['PointType']!='Straight' for line in info['lines'] for v in line['points']):
             raise NotImplementedError('Dedicated sewing currently requires straight outer edges')
@@ -287,10 +332,10 @@ def import_asset(path, kind, options):
     before={'patterns':p.GetPatternCount(),'avatars':e.GetAvatarCount()}
     if kind=='avatar' and extension=='.obj':
         import utility_api as u
-        if (u.GetMajorVersion(),u.GetMinorVersion(),u.GetPatchVersion())!=(2026,0,315):
+        if (u.GetMajorVersion(),u.GetMinorVersion(),u.GetPatchVersion()) not in OBJ_AVATAR_VERIFIED_VERSIONS:
             raise NotImplementedError('OBJ avatar object type mapping requires verification on this MD version')
         if not {'scale','axisX','axisY','axisZ','ImportObjectType'} <= set(options):
-            raise ValueError('OBJ avatar requires explicit scale, axes and ImportObjectType=0 (verified on 2026.0.315)')
+            raise ValueError('OBJ avatar requires explicit scale, axes and ImportObjectType=0 (verified on 2026.0.315 and 2026.1.263)')
         if opt.ImportObjectType!=0 or opt.scale<=0 or sorted([opt.axisX,opt.axisY,opt.axisZ])!=[0,1,2]:
             raise ValueError('Invalid OBJ avatar options')
         fn=imp.ImportOBJW

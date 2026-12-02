@@ -51,7 +51,9 @@ def doctor(registry_path=None):
         version = scene.get('result', {}).get('md_version')
         checks['MD version'] = version
         checks['runtime API'] = 'OK' if scene.get('ok') and api.get('ok') else 'Unavailable'
-        checks['Compatibility'] = 'VERIFIED version (Windows MD 2026.0.315)' if sys.platform == 'win32' and version == [2026, 0, 315] and api.get('ok') else 'UNVERIFIED'
+        known = {(2026, 0, 315): 'VERIFIED version (Windows MD 2026.0.315)',
+                 (2026, 1, 263): 'PARTIAL (Windows MD 2026.1.263): ExportPatternJSON fails once the scene has patterns, so geometry-mapped pattern/sewing tools refuse; OBJ avatar import verified'}
+        checks['Compatibility'] = known.get(tuple(version or ()), 'UNVERIFIED') if sys.platform == 'win32' and api.get('ok') else 'UNVERIFIED'
         ready = scene.get('ok', False)
     except bridge.BridgeError as exc:
         checks['listener'] = exc.as_dict()
